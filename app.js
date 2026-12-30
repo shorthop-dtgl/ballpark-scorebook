@@ -3,9 +3,14 @@
    ========================================================================== */
 
 const STORAGE_KEY = 'ballpark_scorebook_v1';
-const NUM_SLOTS = 10;
-const NUM_INNINGS = 13;
-const NUM_PITCHERS = 7;
+const DEFAULT_INNINGS = 9;
+const MAX_INNINGS = 20;
+const DEFAULT_BATTERS = 9;
+const MAX_BATTERS = 18;
+const DEFAULT_PITCHERS = 3;
+const MAX_PITCHERS = 12;
+const PRINT_MIN_PITCHERS = 7;
+
 const NON_AB_OUTCOMES = new Set(['BB', 'IBB', 'HBP', 'SF', 'SH']);
 const HIT_OUTCOMES = new Set(['1B', '2B', '3B', 'HR']);
 const OUT_OUTCOMES = new Set(['K', 'ꓘ', 'F', 'L', 'P', 'G', 'DP', 'SF', 'SH']);
@@ -27,9 +32,9 @@ function makeEmptyPitcher() {
 function makeEmptyTeam() {
   return {
     name: '',
-    batters: Array.from({ length: NUM_SLOTS }, makeEmptyBatterSlot),
+    batters: Array.from({ length: DEFAULT_BATTERS }, makeEmptyBatterSlot),
     cells: {}, // key: "slot-inning" (0-indexed slot, 1-indexed inning) -> play object
-    pitchers: Array.from({ length: NUM_PITCHERS }, makeEmptyPitcher),
+    pitchers: Array.from({ length: DEFAULT_PITCHERS }, makeEmptyPitcher),
     overrides: {}, // key: "e-1" or "lob-1" -> number
   };
 }
@@ -41,6 +46,7 @@ function makeEmptyGame(id = 'g_' + Date.now()) {
     id,
     createdAt: Date.now(),
     updatedAt: Date.now(),
+    innings: DEFAULT_INNINGS,
     date: dateStr,
     stadium: '',
     umps: { hp: '', b1: '', b2: '', b3: '' },
@@ -58,6 +64,7 @@ function makeEmptyGame(id = 'g_' + Date.now()) {
 
 function makeSampleGame() {
   const g = makeEmptyGame('g_demo_' + Date.now());
+  g.innings = DEFAULT_INNINGS;
   g.date = '7/4/2026';
   g.stadium = 'Harborview Field, Seattle';
   g.umps = { hp: 'M. Rivera', b1: 'K. Chen', b2: 'D. Brooks', b3: 'J. Patel' };
@@ -136,7 +143,7 @@ function makeSampleGame() {
   g.home.cells['7-2'] = { outcome: 'K', positions: [], custom: '', baseReached: 0, scored: false, earned: true, outNum: 2, rbi: 0, tags: [], balls: 2, strikes: 3 };
   g.home.cells['8-2'] = { outcome: 'G', positions: ['1', '3'], custom: '', baseReached: 0, scored: false, earned: true, outNum: 3, rbi: 0, tags: [], balls: 0, strikes: 1 };
 
-  // Home Inning 3: 1B, G 6-4-3? No, just HR + K + F7 + ꓘ -> 1 R, 1 H, 0 E, 0 LOB
+  // Home Inning 3: HR, K, F7, ꓘ -> 1 R, 1 H, 0 E, 0 LOB
   g.home.cells['0-3'] = { outcome: 'HR', positions: [], custom: '', baseReached: 4, scored: true, earned: true, outNum: 0, rbi: 1, tags: [], balls: 1, strikes: 2 };
   g.home.cells['1-3'] = { outcome: 'K', positions: [], custom: '', baseReached: 0, scored: false, earned: true, outNum: 1, rbi: 0, tags: [], balls: 0, strikes: 3 };
   g.home.cells['2-3'] = { outcome: 'F', positions: ['7'], custom: '', baseReached: 0, scored: false, earned: true, outNum: 2, rbi: 0, tags: [], balls: 1, strikes: 0 };
@@ -151,17 +158,42 @@ let state = {
   games: [],
   activeGameId: null,
   activeSide: 'visitor',
-  showExtraInnings: false,
   theme: 'light',
   upperExpanded: true,
 };
 
 let undoStack = [];
-let editingPlay = null;     // { side, slot, inning, draft }
+let editingPlay = null;     // { side, slot, inn, draft }
 let editingBatter = null;   // { side, slot, draft }
-let editingPitcher = null;  // { side, index, draft }
+let editingPitcher = null;  // { side, idx, draft }
 let confirmResolver = null;
 let toastTimer = null;
+
+/* ---- Migration / Normalization ---- */
+function normalizeGame(g) {
+  let maxInn = DEFAULT_INNINGS;
+  ['visitor', 'home'].forEach((side) => {
+    const t = g[side];
+    if (!t.batters || !Array.isArray(t.batters) || !t.batters.length) {
+      t.batters = Array.from({ length: DEFAULT_BATTERS }, makeEmptyBatterSlot);
+    }
+    if (!t.pitchers || !Array.isArray(t.pitchers) || !t.pitchers.length) {
+      t.pitchers = Array.from({ length: DEFAULT_PITCHERS }, makeEmptyPitcher);
+    }
+    if (!t.cells) t.cells = {};
+    if (!t.overrides) t.overrides = {};
+    Object.keys(t.cells).forEach((k) => {
+      const inn = parseInt(k.split('-')[1], 10);
+      if (inn > maxInn && !isEmptyCell(t.cells[k])) maxInn = inn;
+    });
+  });
+  if (typeof g.innings !== 'number' || g.innings < DEFAULT_INNINGS) {
+    g.innings = maxInn;
+  } else if (maxInn > g.innings) {
+    g.innings = maxInn;
+  }
+  return g;
+}
 
 /* ---- Persistence ---- */
 function loadState() {
@@ -170,7 +202,13 @@ function loadState() {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.games) && parsed.games.length) {
-        state = { ...state, ...parsed };
+        state = {
+          games: parsed.games.map(normalizeGame),
+          activeGameId: parsed.activeGameId,
+          activeSide: parsed.activeSide === 'home' ? 'home' : 'visitor',
+          theme: parsed.theme === 'dark' ? 'dark' : 'light',
+          upperExpanded: parsed.upperExpanded !== false,
+        };
       }
     }
   } catch (err) {
@@ -220,6 +258,10 @@ function getTeam(side = state.activeSide) {
   return getGame()[side];
 }
 
+function getInnings(game = getGame()) {
+  return Math.max(DEFAULT_INNINGS, Number(game.innings) || DEFAULT_INNINGS);
+}
+
 function pushUndo() {
   const g = getGame();
   undoStack.push(JSON.stringify(g));
@@ -229,13 +271,57 @@ function pushUndo() {
 
 function performUndo() {
   if (!undoStack.length) return;
-  const prev = JSON.parse(undoStack.pop());
+  const prev = normalizeGame(JSON.parse(undoStack.pop()));
   const idx = state.games.findIndex((g) => g.id === state.activeGameId);
   if (idx !== -1) state.games[idx] = prev;
   document.getElementById('btn-undo').disabled = undoStack.length === 0;
   saveState();
   renderAll();
   showToast('Undid last change');
+}
+
+/* ---- Dynamic Add Actions ---- */
+function addExtraInning() {
+  const g = getGame();
+  const cur = getInnings(g);
+  if (cur >= MAX_INNINGS) {
+    showToast(`Maximum ${MAX_INNINGS} innings reached`);
+    return;
+  }
+  pushUndo();
+  g.innings = cur + 1;
+  saveState();
+  renderAll();
+  // Smoothly scroll the newly added inning into view
+  const bScroll = document.getElementById('batting-scroll');
+  if (bScroll) bScroll.scrollLeft = bScroll.scrollWidth;
+  showToast(`Added Inning ${g.innings}`);
+}
+
+function addExtraBatter() {
+  const team = getTeam();
+  if (team.batters.length >= MAX_BATTERS) {
+    showToast(`Maximum ${MAX_BATTERS} batters reached`);
+    return;
+  }
+  pushUndo();
+  team.batters.push(makeEmptyBatterSlot());
+  saveState();
+  renderAll();
+  showToast(`Added Batter #${team.batters.length}`);
+}
+
+function addExtraPitcher() {
+  const team = getTeam();
+  if (team.pitchers.length >= MAX_PITCHERS) {
+    showToast(`Maximum ${MAX_PITCHERS} pitchers reached`);
+    return;
+  }
+  pushUndo();
+  team.pitchers.push(makeEmptyPitcher());
+  saveState();
+  renderAll();
+  showToast(`Added Pitcher #${team.pitchers.length}`);
 }
 
 /* ---- Helpers ---- */
@@ -283,9 +369,9 @@ function isEmptyCell(cell) {
   return !cell.outcome && !(cell.positions && cell.positions.length) && !cell.custom && !cell.baseReached && !cell.scored && !cell.outNum && !(cell.tags && cell.tags.length);
 }
 
-function computeBatterStats(team, slot) {
+function computeBatterStats(team, slot, totalInnings) {
   let ab = 0, r = 0, h = 0, rbi = 0;
-  for (let inn = 1; inn <= NUM_INNINGS; inn++) {
+  for (let inn = 1; inn <= totalInnings; inn++) {
     const c = team.cells[`${slot}-${inn}`];
     if (!c || isEmptyCell(c)) continue;
     const isScored = !!(c.scored || c.outcome === 'HR');
@@ -299,7 +385,8 @@ function computeBatterStats(team, slot) {
 
 function computeInningStats(team, inn) {
   let r = 0, er = 0, h = 0, e = 0, lob = 0;
-  for (let slot = 0; slot < NUM_SLOTS; slot++) {
+  const numSlots = team.batters.length;
+  for (let slot = 0; slot < numSlots; slot++) {
     const c = team.cells[`${slot}-${inn}`];
     if (!c || isEmptyCell(c)) continue;
     const isScored = !!(c.scored || c.outcome === 'HR');
@@ -314,12 +401,21 @@ function computeInningStats(team, inn) {
   const hasAnyCell = Object.keys(team.cells).some((k) => k.endsWith(`-${inn}`) && !isEmptyCell(team.cells[k]));
   const finalE = team.overrides[`e-${inn}`] !== undefined ? team.overrides[`e-${inn}`] : e;
   const finalLob = team.overrides[`lob-${inn}`] !== undefined ? team.overrides[`lob-${inn}`] : lob;
-  return { r, er, h, e: finalE, lob: finalLob, hasAnyCell, eManual: team.overrides[`e-${inn}`] !== undefined, lobManual: team.overrides[`lob-${inn}`] !== undefined };
+  return {
+    r,
+    er,
+    h,
+    e: finalE,
+    lob: finalLob,
+    hasAnyCell,
+    eManual: team.overrides[`e-${inn}`] !== undefined,
+    lobManual: team.overrides[`lob-${inn}`] !== undefined,
+  };
 }
 
-function computeTeamTotals(team) {
+function computeTeamTotals(team, totalInnings) {
   let r = 0, h = 0, e = 0, lob = 0;
-  for (let inn = 1; inn <= NUM_INNINGS; inn++) {
+  for (let inn = 1; inn <= totalInnings; inn++) {
     const st = computeInningStats(team, inn);
     r += st.r;
     h += st.h;
@@ -359,8 +455,9 @@ function applyTheme() {
 
 function renderToolbar() {
   const g = getGame();
-  const vTot = computeTeamTotals(g.visitor);
-  const hTot = computeTeamTotals(g.home);
+  const totalInnings = getInnings(g);
+  const vTot = computeTeamTotals(g.visitor, totalInnings);
+  const hTot = computeTeamTotals(g.home, totalInnings);
   const vShort = (g.visitor.name || 'VIS').trim().slice(0, 12).toUpperCase();
   const hShort = (g.home.name || 'HOM').trim().slice(0, 12).toUpperCase();
 
@@ -376,29 +473,35 @@ function renderToolbar() {
   bv.setAttribute('aria-pressed', String(state.activeSide === 'visitor'));
   bh.setAttribute('aria-pressed', String(state.activeSide === 'home'));
 
-  const btnExtras = document.getElementById('btn-extras');
-  btnExtras.setAttribute('aria-pressed', String(state.showExtraInnings));
-  document.getElementById('lbl-extras').textContent = state.showExtraInnings ? 'Extras' : 'Totals';
-  document.getElementById('hint-mode').innerHTML = state.showExtraInnings
-    ? 'Columns 10–13 are open for <strong>extra innings</strong>.'
-    : 'Columns 10–13 show live <strong>AB / R / H / RBI</strong> totals.';
+  const hint = document.getElementById('hint-mode');
+  if (hint) {
+    hint.textContent = `${totalInnings} innings · ${getTeam().batters.length} batters · Dedicated AB / R / H / RBI.`;
+  }
 }
 
 function renderTopSections() {
   const g = getGame();
+  const totalInnings = getInnings(g);
   const isVisitor = state.activeSide === 'visitor';
   document.getElementById('top-visitor').classList.toggle('is-hidden', !isVisitor);
   document.getElementById('top-home').classList.toggle('is-hidden', isVisitor);
   document.getElementById('panel-decisions').classList.toggle('is-hidden', !isVisitor);
   document.getElementById('panel-notes').classList.toggle('is-hidden', isVisitor);
 
-  // Connected 13-inning Line Score (always kept updated on Visitor top)
-  const vTot = computeTeamTotals(g.visitor);
-  const hTot = computeTeamTotals(g.home);
-  const parts = [];
+  const vTot = computeTeamTotals(g.visitor, totalInnings);
+  const hTot = computeTeamTotals(g.home, totalInnings);
+  const grid = document.getElementById('linescore-grid');
+  grid.style.gridTemplateColumns = `minmax(168px, 26%) repeat(${totalInnings}, minmax(34px, 1fr)) repeat(4, minmax(36px, 1.08fr))`;
+  grid.style.minWidth = totalInnings > 9 ? `${168 + totalInnings * 40 + 4 * 38}px` : '0px';
 
+  const parts = [];
   parts.push(`<div class="ls-cell ls-date"><span class="ls-date-lbl">DATE</span><input id="inp-date" class="ls-inline-input" type="text" value="${escHtml(g.date)}" aria-label="Game date" autocomplete="off" /></div>`);
-  for (let i = 1; i <= NUM_INNINGS; i++) parts.push(`<div class="ls-cell ls-hdr">${i}</div>`);
+  for (let i = 1; i <= totalInnings; i++) {
+    const isLast = i === totalInnings;
+    parts.push(`<div class="ls-cell ls-hdr">${isLast
+      ? `<div class="inn-hdr-wrap has-add"><span>${i}</span><button type="button" class="inline-add-btn in-inn-hdr" data-add-inning aria-label="Add extra inning" title="Add extra inning">+</button></div>`
+      : i}</div>`);
+  }
   parts.push(`<div class="ls-cell ls-hdr tot ls-first-tot">R</div>`);
   parts.push(`<div class="ls-cell ls-hdr tot">H</div>`);
   parts.push(`<div class="ls-cell ls-hdr tot">E</div>`);
@@ -406,7 +509,7 @@ function renderTopSections() {
 
   // Visitor row
   parts.push(`<div class="ls-cell ls-team"><span class="ls-team-tag">VIS</span><input id="inp-vis-name" class="ls-inline-input" type="text" value="${escHtml(g.visitor.name)}" placeholder="Visitor team" aria-label="Visitor team name" autocomplete="off" /></div>`);
-  for (let i = 1; i <= NUM_INNINGS; i++) {
+  for (let i = 1; i <= totalInnings; i++) {
     const st = computeInningStats(g.visitor, i);
     parts.push(`<div class="ls-cell ${st.hasAnyCell ? '' : 'ls-val-zero'}">${st.hasAnyCell ? st.r : ''}</div>`);
   }
@@ -417,7 +520,7 @@ function renderTopSections() {
 
   // Home row
   parts.push(`<div class="ls-cell ls-team ls-last-row"><span class="ls-team-tag">HOM</span><input id="inp-hom-name" class="ls-inline-input" type="text" value="${escHtml(g.home.name)}" placeholder="Home team" aria-label="Home team name" autocomplete="off" /></div>`);
-  for (let i = 1; i <= NUM_INNINGS; i++) {
+  for (let i = 1; i <= totalInnings; i++) {
     const st = computeInningStats(g.home, i);
     parts.push(`<div class="ls-cell ls-last-row ${st.hasAnyCell ? '' : 'ls-val-zero'}">${st.hasAnyCell ? st.r : ''}</div>`);
   }
@@ -426,15 +529,12 @@ function renderTopSections() {
   parts.push(`<div class="ls-cell ls-val-tot ls-last-row">${vTot.e}</div>`);
   parts.push(`<div class="ls-cell ls-val-tot ls-last-col ls-last-row">${hTot.lob}</div>`);
 
-  const grid = document.getElementById('linescore-grid');
   grid.innerHTML = parts.join('');
 
-  // Bind live meta inputs inside rebuilt line score
   document.getElementById('inp-date').addEventListener('input', (e) => { g.date = e.target.value; saveState(); });
   document.getElementById('inp-vis-name').addEventListener('input', (e) => { g.visitor.name = e.target.value; saveState(); renderToolbar(); });
   document.getElementById('inp-hom-name').addEventListener('input', (e) => { g.home.name = e.target.value; saveState(); renderToolbar(); });
 
-  // Sync static inputs on Home/Decisions/Notes
   document.getElementById('inp-stadium').value = g.stadium || '';
   document.getElementById('inp-ump-hp').value = g.umps?.hp || '';
   document.getElementById('inp-ump-1b').value = g.umps?.b1 || '';
@@ -479,55 +579,61 @@ function renderPitchers() {
 }
 
 function renderBattingGrid() {
+  const g = getGame();
   const team = getTeam();
+  const totalInnings = getInnings(g);
+  const numSlots = team.batters.length;
   const teamTitle = state.activeSide === 'visitor' ? 'VISITOR BATTERS' : 'HOME BATTERS';
+
+  const table = document.getElementById('batting-table');
+  // Fits 9 innings + 4 stats comfortably inside 820px Portrait with zero horizontal scroll; scrolls smoothly for extras
+  table.style.minWidth = totalInnings > 9 ? `${208 + 152 + totalInnings * 52}px` : '0px';
+
+  const colgroup = document.getElementById('batting-colgroup');
+  colgroup.innerHTML = `<col class="col-slot"><col class="col-name"><col class="col-pos">${'<col class="col-inn">'.repeat(totalInnings)}${'<col class="col-stat">'.repeat(4)}`;
+
   const thead = document.getElementById('batting-thead');
   const tbody = document.getElementById('batting-tbody');
 
-  const statLabels = ['AB', 'R', 'H', 'RBI'];
   const headerCols = [
     `<th class="gray-hdr sticky-col-1">#</th>`,
     `<th class="gray-hdr name-hdr sticky-col-2">${teamTitle}</th>`,
     `<th class="gray-hdr pos-hdr sticky-col-3">POS</th>`,
   ];
-  for (let i = 1; i <= 9; i++) {
-    headerCols.push(`<th>${i}</th>`);
+  for (let i = 1; i <= totalInnings; i++) {
+    const isLast = i === totalInnings;
+    headerCols.push(`<th>${isLast
+      ? `<div class="inn-hdr-wrap has-add"><span>${i}</span><button type="button" class="inline-add-btn in-inn-hdr" data-add-inning aria-label="Add extra inning" title="Add extra inning">+</button></div>`
+      : i}</th>`);
   }
-  for (let i = 10; i <= 13; i++) {
-    const stat = statLabels[i - 10];
-    headerCols.push(`<th><div class="dual-hdr-inner ${state.showExtraInnings ? 'is-extras-mode' : ''}">
-      <div class="dual-hdr-top">${stat}</div>
-      <div class="dual-hdr-bot">${i}</div>
-    </div></th>`);
-  }
+  ['AB', 'R', 'H', 'RBI'].forEach((s, idx) => {
+    headerCols.push(`<th class="stat-hdr ${idx === 0 ? 'first-stat-col' : ''}">${s}</th>`);
+  });
 
   thead.innerHTML = `<tr>${headerCols.join('')}</tr>`;
 
   const rows = [];
-  for (let slot = 0; slot < NUM_SLOTS; slot++) {
+  for (let slot = 0; slot < numSlots; slot++) {
     const subs = team.batters[slot];
-    const bStats = computeBatterStats(team, slot);
+    const bStats = computeBatterStats(team, slot, totalInnings);
 
     const nameLines = subs.map((b, subIdx) => {
       if (b.name) {
         return `<span class="sub-line">${b.num ? `<span class="sub-jersey">${escHtml(b.num)}</span>` : ''}${escHtml(b.name)}</span>`;
       }
-      return `<span class="sub-line is-empty">${subIdx === 0 && slot < 9 ? 'Tap to add' : ''}</span>`;
+      return `<span class="sub-line is-empty">${subIdx === 0 && slot < DEFAULT_BATTERS ? 'Tap to add' : ''}</span>`;
     }).join('');
 
     const posLines = subs.map((b) => `<span class="sub-line is-pos">${escHtml(b.pos || '')}</span>`).join('');
 
     const cellsHtml = [];
-    for (let inn = 1; inn <= NUM_INNINGS; inn++) {
-      if (inn >= 10 && !state.showExtraInnings) {
-        const val = [bStats.ab, bStats.r, bStats.h, bStats.rbi][inn - 10];
-        const hasPlayed = bStats.ab > 0 || bStats.r > 0 || bStats.h > 0 || bStats.rbi > 0;
-        cellsHtml.push(`<td><div class="tot-stat-cell ${hasPlayed && val > 0 ? '' : 'is-zero'}">${hasPlayed ? val : ''}</div></td>`);
-      } else {
-        const cell = team.cells[`${slot}-${inn}`];
-        cellsHtml.push(`<td>${renderAtBatCell(cell, slot, inn)}</td>`);
-      }
+    for (let inn = 1; inn <= totalInnings; inn++) {
+      cellsHtml.push(`<td>${renderAtBatCell(team.cells[`${slot}-${inn}`], slot, inn)}</td>`);
     }
+    const hasPlayed = bStats.ab > 0 || bStats.r > 0 || bStats.h > 0 || bStats.rbi > 0;
+    [bStats.ab, bStats.r, bStats.h, bStats.rbi].forEach((val, idx) => {
+      cellsHtml.push(`<td class="${idx === 0 ? 'first-stat-col' : ''}"><div class="tot-stat-cell ${hasPlayed && val > 0 ? '' : 'is-zero'}">${hasPlayed ? val : ''}</div></td>`);
+    });
 
     rows.push(`<tr class="batter-row">
       <td class="slot-cell sticky-col-1">${slot + 1}</td>
@@ -537,7 +643,7 @@ function renderBattingGrid() {
     </tr>`);
   }
 
-  // Bottom 4 summary rows (R/ER, H, E, LOB)
+  // Bottom 4 summary rows (R/ER, H, E, LOB) with unobtrusive "+ Batter" button in open left corner
   const sumDefs = [
     { key: 'r', label: 'R/ER' },
     { key: 'h', label: 'H' },
@@ -547,15 +653,13 @@ function renderBattingGrid() {
 
   sumDefs.forEach((def, idx) => {
     const corner = idx === 0
-      ? `<td colspan="2" rowspan="4" class="open-corner sticky-corner"></td>`
+      ? `<td colspan="2" rowspan="4" class="open-corner sticky-corner">
+          <button type="button" class="add-batter-btn" id="btn-add-batter" aria-label="Add extra batter slot">+ Batter</button>
+        </td>`
       : '';
     const cells = [];
-    for (let inn = 1; inn <= NUM_INNINGS; inn++) {
+    for (let inn = 1; inn <= totalInnings; inn++) {
       const st = computeInningStats(team, inn);
-      if (inn >= 10 && !state.showExtraInnings) {
-        cells.push(`<td style="opacity:.25;"></td>`);
-        continue;
-      }
       if (def.key === 'r') {
         cells.push(`<td>${st.hasAnyCell ? `${st.r}/${st.er}` : ''}</td>`);
       } else if (def.key === 'h') {
@@ -565,6 +669,10 @@ function renderBattingGrid() {
       } else {
         cells.push(`<td><button type="button" class="sum-override-btn ${st.lobManual ? 'is-manual' : ''}" data-override="lob" data-inn="${inn}" aria-label="Left on base in inning ${inn}">${st.hasAnyCell || st.lobManual ? st.lob : ''}</button></td>`);
       }
+    }
+    // Empty shaded stat-column cells aligned under AB / R / H / RBI
+    for (let s = 0; s < 4; s++) {
+      cells.push(`<td class="${s === 0 ? 'first-stat-col' : ''}" style="opacity:.35;"></td>`);
     }
     rows.push(`<tr class="sum-row">${corner}<td class="sum-lbl sticky-col-3">${def.label}</td>${cells.join('')}</tr>`);
   });
@@ -787,8 +895,9 @@ function renderGamesList() {
     .slice()
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
     .map((g) => {
-      const vt = computeTeamTotals(g.visitor);
-      const ht = computeTeamTotals(g.home);
+      const inn = getInnings(g);
+      const vt = computeTeamTotals(g.visitor, inn);
+      const ht = computeTeamTotals(g.home, inn);
       const vName = g.visitor.name || 'Visitor';
       const hName = g.home.name || 'Home';
       const isAct = g.id === state.activeGameId;
@@ -820,23 +929,29 @@ function askConfirm(title, message, okLabel = 'Delete') {
 /* ---- Print View Builder (2 Pages: Visitor Front, Home Back) ---- */
 function renderPrintView() {
   const g = getGame();
+  const totalInnings = getInnings(g);
+
   const buildSheet = (side) => {
     const team = g[side];
     const isVis = side === 'visitor';
-    const vTot = computeTeamTotals(g.visitor);
-    const hTot = computeTeamTotals(g.home);
+    const vTot = computeTeamTotals(g.visitor, totalInnings);
+    const hTot = computeTeamTotals(g.home, totalInnings);
+
+    const lsInnPct = +(53.4 / totalInnings).toFixed(3);
+    const lsTotPct = +(17.1 / 4).toFixed(3);
+    const lsCols = `29.5% repeat(${totalInnings}, ${lsInnPct}%) repeat(4, ${lsTotPct}%)`;
 
     let topHtml = '';
     if (isVis) {
-      topHtml = `<div class="pr-top-p1">
+      topHtml = `<div class="pr-top-p1" style="grid-template-columns:${lsCols};">
         <div class="pr-ls date">DATE: ${escHtml(g.date)}</div>
-        ${Array.from({ length: 13 }, (_, i) => `<div class="pr-ls hdr">${i + 1}</div>`).join('')}
+        ${Array.from({ length: totalInnings }, (_, i) => `<div class="pr-ls hdr">${i + 1}</div>`).join('')}
         <div class="pr-ls hdr tot ftot">R</div><div class="pr-ls hdr tot">H</div><div class="pr-ls hdr tot">E</div><div class="pr-ls hdr tot lcol">LOB</div>
         <div class="pr-ls team">${escHtml(g.visitor.name || 'VISITOR')}</div>
-        ${Array.from({ length: 13 }, (_, i) => { const st = computeInningStats(g.visitor, i + 1); return `<div class="pr-ls">${st.hasAnyCell ? st.r : ''}</div>`; }).join('')}
+        ${Array.from({ length: totalInnings }, (_, i) => { const st = computeInningStats(g.visitor, i + 1); return `<div class="pr-ls">${st.hasAnyCell ? st.r : ''}</div>`; }).join('')}
         <div class="pr-ls ftot">${vTot.r}</div><div class="pr-ls">${vTot.h}</div><div class="pr-ls">${hTot.e}</div><div class="pr-ls lcol">${vTot.lob}</div>
         <div class="pr-ls team bot">${escHtml(g.home.name || 'HOME')}</div>
-        ${Array.from({ length: 13 }, (_, i) => { const st = computeInningStats(g.home, i + 1); return `<div class="pr-ls bot">${st.hasAnyCell ? st.r : ''}</div>`; }).join('')}
+        ${Array.from({ length: totalInnings }, (_, i) => { const st = computeInningStats(g.home, i + 1); return `<div class="pr-ls bot">${st.hasAnyCell ? st.r : ''}</div>`; }).join('')}
         <div class="pr-ls ftot bot">${hTot.r}</div><div class="pr-ls bot">${hTot.h}</div><div class="pr-ls bot">${vTot.e}</div><div class="pr-ls lcol bot">${hTot.lob}</div>
       </div>`;
     } else {
@@ -851,7 +966,9 @@ function renderPrintView() {
       </div>`;
     }
 
-    const pitcherRows = team.pitchers.map((p) => {
+    const pitcherList = [...team.pitchers];
+    while (pitcherList.length < PRINT_MIN_PITCHERS) pitcherList.push(makeEmptyPitcher());
+    const pitcherRows = pitcherList.map((p) => {
       const hasData = p.name || p.outs || p.h || p.r || p.er || p.w || p.k || p.balls || p.strikes || p.note;
       const totP = (p.balls || 0) + (p.strikes || 0);
       const noteStr = [totP > 0 ? `${p.strikes}/${totP}` : '', p.note].filter(Boolean).join(' · ');
@@ -883,33 +1000,35 @@ function renderPrintView() {
       : `<div class="pr-notes"><div class="pr-notes-lbl">NOTES</div><div class="pr-notes-text">${escHtml(g.notes)}</div></div>`;
 
     const statLbls = ['AB', 'R', 'H', 'RBI'];
+    const statW = 4.2;
+    const batInnW = +((100 - 29.5 - 4 * statW) / totalInnings).toFixed(3);
+    const numSlots = team.batters.length;
+
     const batRows = [];
-    for (let slot = 0; slot < NUM_SLOTS; slot++) {
+    for (let slot = 0; slot < numSlots; slot++) {
       const subs = team.batters[slot];
-      const bStats = computeBatterStats(team, slot);
+      const bStats = computeBatterStats(team, slot, totalInnings);
       const nameHtml = `<div class="pr-subs">${subs.map((b) => `<div class="pr-sub-row">${b.num ? `${escHtml(b.num)} ` : ''}${escHtml(b.name)}</div>`).join('')}</div>`;
       const posHtml = `<div class="pr-subs">${subs.map((b) => `<div class="pr-sub-row pr-sub-pos">${escHtml(b.pos)}</div>`).join('')}</div>`;
       const tds = [];
-      for (let inn = 1; inn <= 13; inn++) {
-        if (inn >= 10 && !state.showExtraInnings) {
-          const val = [bStats.ab, bStats.r, bStats.h, bStats.rbi][inn - 10];
-          const played = bStats.ab > 0 || bStats.r > 0 || bStats.h > 0 || bStats.rbi > 0;
-          tds.push(`<td><div class="pr-tot-val">${played ? val : ''}</div></td>`);
+      for (let inn = 1; inn <= totalInnings; inn++) {
+        const c = team.cells[`${slot}-${inn}`];
+        if (!c || isEmptyCell(c)) {
+          tds.push(`<td></td>`);
         } else {
-          const c = team.cells[`${slot}-${inn}`];
-          if (!c || isEmptyCell(c)) {
-            tds.push(`<td></td>`);
-          } else {
-            const tags = (c.tags || []).join(' ');
-            tds.push(`<td><div class="pr-ab-cell">
-              ${makeMiniDiamondSvg(c, true)}
-              ${tags ? `<span class="pr-ab-tag">${escHtml(tags)}</span>` : ''}
-              ${c.outNum ? `<span class="pr-ab-out">${c.outNum}</span>` : ''}
-              <span class="pr-ab-code">${escHtml(formatCellCode(c))}</span>
-            </div></td>`);
-          }
+          const tags = (c.tags || []).join(' ');
+          tds.push(`<td><div class="pr-ab-cell">
+            ${makeMiniDiamondSvg(c, true)}
+            ${tags ? `<span class="pr-ab-tag">${escHtml(tags)}</span>` : ''}
+            ${c.outNum ? `<span class="pr-ab-out">${c.outNum}</span>` : ''}
+            <span class="pr-ab-code">${escHtml(formatCellCode(c))}</span>
+          </div></td>`);
         }
       }
+      const played = bStats.ab > 0 || bStats.r > 0 || bStats.h > 0 || bStats.rbi > 0;
+      [bStats.ab, bStats.r, bStats.h, bStats.rbi].forEach((val, i) => {
+        tds.push(`<td class="${i === 0 ? 'pr-fstat' : ''}"><div class="pr-tot-val">${played ? val : ''}</div></td>`);
+      });
       batRows.push(`<tr class="pr-brow"><td class="pr-slot">${slot + 1}</td><td>${nameHtml}</td><td class="pr-pos-col">${posHtml}</td>${tds.join('')}</tr>`);
     }
 
@@ -922,20 +1041,14 @@ function renderPrintView() {
     sumDefs.forEach((def, idx) => {
       const corner = idx === 0 ? `<td colspan="2" rowspan="4" class="pr-open-corner"></td>` : '';
       const cells = [];
-      for (let inn = 1; inn <= 13; inn++) {
+      for (let inn = 1; inn <= totalInnings; inn++) {
         const st = computeInningStats(team, inn);
-        if (inn >= 10 && !state.showExtraInnings) {
-          cells.push(`<td></td>`);
-        } else if (def.key === 'r') {
-          cells.push(`<td>${st.hasAnyCell ? `${st.r}/${st.er}` : ''}</td>`);
-        } else if (def.key === 'h') {
-          cells.push(`<td>${st.hasAnyCell ? st.h : ''}</td>`);
-        } else if (def.key === 'e') {
-          cells.push(`<td>${st.hasAnyCell || st.eManual ? st.e : ''}</td>`);
-        } else {
-          cells.push(`<td>${st.hasAnyCell || st.lobManual ? st.lob : ''}</td>`);
-        }
+        if (def.key === 'r') cells.push(`<td>${st.hasAnyCell ? `${st.r}/${st.er}` : ''}</td>`);
+        else if (def.key === 'h') cells.push(`<td>${st.hasAnyCell ? st.h : ''}</td>`);
+        else if (def.key === 'e') cells.push(`<td>${st.hasAnyCell || st.eManual ? st.e : ''}</td>`);
+        else cells.push(`<td>${st.hasAnyCell || st.lobManual ? st.lob : ''}</td>`);
       }
+      for (let s = 0; s < 4; s++) cells.push(`<td class="${s === 0 ? 'pr-fstat' : ''}"></td>`);
       batRows.push(`<tr class="pr-sum-row">${corner}<td class="pr-sum-lbl">${def.lbl}</td>${cells.join('')}</tr>`);
     });
 
@@ -953,20 +1066,20 @@ function renderPrintView() {
       </div>
       <div class="pr-bat-wrap">
         <table class="pr-batting">
-          <colgroup><col style="width:2.5%"><col style="width:22.7%"><col style="width:4.3%">${'<col style="width:5.423%">'.repeat(13)}</colgroup>
+          <colgroup><col style="width:2.5%"><col style="width:22.7%"><col style="width:4.3%">${`<col style="width:${batInnW}%">`.repeat(totalInnings)}${`<col style="width:${statW}%">`.repeat(4)}</colgroup>
           <thead><tr>
             <th class="pr-gray">#</th>
             <th class="pr-gray pr-name-hdr">${isVis ? 'VISITOR BATTERS' : 'HOME BATTERS'}</th>
             <th class="pr-gray pr-pos-hdr">POS</th>
-            ${Array.from({ length: 9 }, (_, i) => `<th>${i + 1}</th>`).join('')}
-            ${statLbls.map((s, i) => `<th><div class="pr-dual"><div class="pr-dual-top">${s}</div><div class="pr-dual-bot">${i + 10}</div></div></th>`).join('')}
+            ${Array.from({ length: totalInnings }, (_, i) => `<th>${i + 1}</th>`).join('')}
+            ${statLbls.map((s, i) => `<th class="pr-stat-hdr ${i === 0 ? 'pr-fstat' : ''}">${s}</th>`).join('')}
           </tr></thead>
           <tbody>${batRows.join('')}</tbody>
         </table>
       </div>
       <div class="pr-foot">
-        <span>Columns 10–13 double as game batting totals (AB / R / H / RBI) or extra innings 10–13.</span>
         <span>Positions: 1 P · 2 C · 3 1B · 4 2B · 5 3B · 6 SS · 7 LF · 8 CF · 9 RF · DH</span>
+        <span>${totalInnings} Innings · ${numSlots} Batters · Ballpark Scorebook</span>
       </div>
     </section>`;
   };
@@ -982,13 +1095,6 @@ function wireEvents() {
 
   // Toolbar controls
   document.getElementById('btn-undo').addEventListener('click', performUndo);
-  document.getElementById('btn-extras').addEventListener('click', () => {
-    state.showExtraInnings = !state.showExtraInnings;
-    saveState();
-    renderToolbar();
-    renderBattingGrid();
-    showToast(state.showExtraInnings ? 'Showing extra innings 10–13' : 'Showing AB / R / H / RBI totals');
-  });
   document.getElementById('btn-theme').addEventListener('click', () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     saveState();
@@ -1010,6 +1116,17 @@ function wireEvents() {
     state.upperExpanded = !state.upperExpanded;
     saveState();
     renderTopSections();
+  });
+
+  // Add Extra Pitcher (+) button inside Pitchers header
+  document.getElementById('btn-add-pitcher').addEventListener('click', addExtraPitcher);
+
+  // Delegated "+" extra inning buttons (in Line Score and Batting Grid header)
+  document.getElementById('linescore-grid').addEventListener('click', (e) => {
+    if (e.target.closest('[data-add-inning]')) addExtraInning();
+  });
+  document.getElementById('batting-thead').addEventListener('click', (e) => {
+    if (e.target.closest('[data-add-inning]')) addExtraInning();
   });
 
   // Static game meta fields
@@ -1038,8 +1155,12 @@ function wireEvents() {
     if (btn) openPitcherDialog(Number(btn.dataset.pitcherIdx));
   });
 
-  // Batting grid click delegation (at-bat cell, batter trigger, summary override)
+  // Batting grid click delegation (at-bat cell, batter trigger, summary override, + Batter)
   document.getElementById('batting-tbody').addEventListener('click', (e) => {
+    if (e.target.closest('#btn-add-batter')) {
+      addExtraBatter();
+      return;
+    }
     const ab = e.target.closest('.ab-cell');
     if (ab) {
       openPlayDialog(Number(ab.dataset.slot), Number(ab.dataset.inn));
@@ -1075,8 +1196,7 @@ function wireEvents() {
   // Close buttons on dialogs
   document.querySelectorAll('[data-close-dialog]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const id = btn.dataset.closeDialog;
-      document.getElementById(id).close();
+      document.getElementById(btn.dataset.closeDialog).close();
     });
   });
 
@@ -1160,7 +1280,6 @@ function wireEvents() {
         return;
       }
       d.outcome = out;
-      // Smart defaults for faster one-tap scoring
       if (out === '1B' || out === 'BB' || out === 'IBB' || out === 'HBP' || out === 'FC' || out === 'E' || out === 'D3K') {
         if (!d.scored) d.baseReached = 1;
         d.outNum = 0;
@@ -1255,16 +1374,18 @@ function wireEvents() {
 
   document.getElementById('btn-play-prev').addEventListener('click', () => {
     if (!editingPlay) return;
-    const { slot, inn } = editingPlay;
+    const { side, slot, inn } = editingPlay;
+    const len = getGame()[side].batters.length;
     commitEditingPlay();
-    openPlayDialog((slot - 1 + NUM_SLOTS) % NUM_SLOTS, inn);
+    openPlayDialog((slot - 1 + len) % len, inn);
   });
 
   document.getElementById('btn-play-next').addEventListener('click', () => {
     if (!editingPlay) return;
-    const { slot, inn } = editingPlay;
+    const { side, slot, inn } = editingPlay;
+    const len = getGame()[side].batters.length;
     commitEditingPlay();
-    openPlayDialog((slot + 1) % NUM_SLOTS, inn);
+    openPlayDialog((slot + 1) % len, inn);
   });
 
   document.getElementById('btn-play-clear').addEventListener('click', () => {
@@ -1437,7 +1558,7 @@ function wireEvents() {
         showToast('No games found in backup file');
         return;
       }
-      state.games = incoming;
+      state.games = incoming.map(normalizeGame);
       state.activeGameId = incoming[0].id;
       saveState();
       renderAll();
@@ -1452,7 +1573,7 @@ function wireEvents() {
 function autoNextOutNum(side, inn) {
   const team = getGame()[side];
   let maxOut = 0;
-  for (let slot = 0; slot < NUM_SLOTS; slot++) {
+  for (let slot = 0; slot < team.batters.length; slot++) {
     const c = team.cells[`${slot}-${inn}`];
     if (c && (c.outNum || 0) > maxOut) maxOut = c.outNum;
   }
