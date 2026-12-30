@@ -39,11 +39,6 @@
         <span class="btn-text">Undo</span>
       </button>
 
-      <button type="button" class="tool-btn" id="btn-extras" aria-pressed="false" aria-label="Toggle extra innings 10 to 13">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16M10 3v18M16 3v18" /></svg>
-        <span class="btn-text" id="lbl-extras">Totals</span>
-      </button>
-
       <button type="button" class="tool-btn" id="btn-theme" aria-pressed="false" aria-label="Toggle night mode">
         <svg viewBox="0 0 24 24" aria-hidden="true" id="icon-theme"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" /></svg>
         <span class="btn-text">Night</span>
@@ -101,7 +96,12 @@
           <table class="pitchers-table" id="pitchers-table">
             <thead>
               <tr>
-                <th class="p-hdr-name p-hdr-gray">PITCHERS</th>
+                <th class="p-hdr-name p-hdr-gray">
+                  <div class="p-hdr-name-inner">
+                    <span>PITCHERS</span>
+                    <button type="button" class="inline-add-btn" id="btn-add-pitcher" aria-label="Add pitcher row" title="Add pitcher">+</button>
+                  </div>
+                </th>
                 <th class="p-hdr-stat">IP</th>
                 <th class="p-hdr-stat">H</th>
                 <th class="p-hdr-stat p-hdr-gray">R</th>
@@ -141,21 +141,14 @@
     <section class="batting-section" aria-label="Batting scorecard">
       <div class="grid-scroll" id="batting-scroll" role="region" aria-label="Batting scorecard grid" tabindex="0">
         <table class="batting-table" id="batting-table">
-          <colgroup>
-            <col class="col-slot" />
-            <col class="col-name" />
-            <col class="col-pos" />
-            <col class="col-inn" /><col class="col-inn" /><col class="col-inn" /><col class="col-inn" /><col class="col-inn" />
-            <col class="col-inn" /><col class="col-inn" /><col class="col-inn" /><col class="col-inn" />
-            <col class="col-inn" /><col class="col-inn" /><col class="col-inn" /><col class="col-inn" />
-          </colgroup>
+          <colgroup id="batting-colgroup"></colgroup>
           <thead id="batting-thead"></thead>
           <tbody id="batting-tbody"></tbody>
         </table>
       </div>
       <div class="sheet-hint">
-        <span>Tap any batter to edit lineup/subs · Tap any play box to score · Tap <strong>R/ER</strong>, <strong>E</strong>, or <strong>LOB</strong> to adjust.</span>
-        <span id="hint-mode">Columns 10–13 show live AB / R / H / RBI totals.</span>
+        <span>Tap a batter to edit lineup/subs · Tap a box to score · Use <strong>+</strong> to add extra innings, batters, or pitchers.</span>
+        <span id="hint-mode">Standard 9 innings · Dedicated AB / R / H / RBI totals.</span>
       </div>
     </section>
   </main>
@@ -502,7 +495,8 @@
       <div class="help-section">
         <h2>3. How This Sheet Works</h2>
         <ul class="help-list">
-          <li><strong>Columns 10–13:</strong> Show live <strong>AB / R / H / RBI</strong> totals in a normal 9-inning game. Tap <strong>Totals / Extras</strong> in the top bar if the game goes past 9 innings.</li>
+          <li><strong>Dedicated Totals:</strong> The rightmost columns always show live <strong>AB / R / H / RBI</strong> totals for every batter.</li>
+          <li><strong>Extra Innings &amp; Batters:</strong> Tap the subtle <strong>+</strong> next to the last inning number to add extra innings (10, 11, 12…), <strong>+ Batter</strong> beneath slot 9 to add lineup spots, or <strong>+</strong> in the Pitchers header to add relievers.</li>
           <li><strong>Substitutions:</strong> Each batting slot has 3 rows — Starter, Sub 1, and Sub 2.</li>
           <li><strong>Save Offline on iPad:</strong> In Safari, tap <strong>Share → Add to Home Screen</strong>. Games save automatically on your device and work with no signal.</li>
           <li><strong>Print:</strong> Tap <strong>Print</strong> for a clean 2-page 8.5×11 black-and-white scorecard (Visitor + Home).</li>
