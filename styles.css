@@ -128,10 +128,10 @@ p, li {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   background: var(--bg-bar);
   color: var(--fg-bar);
-  padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 8px max(12px, env(safe-area-inset-left, 0px));
+  padding: max(5px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 5px max(10px, env(safe-area-inset-left, 0px));
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
 }
 
@@ -253,10 +253,10 @@ p, li {
 .scorecard-shell {
   max-width: 1260px;
   margin: 0 auto;
-  padding: 12px max(12px, env(safe-area-inset-right, 0px)) max(28px, env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
+  padding: 8px max(10px, env(safe-area-inset-right, 0px)) max(14px, env(safe-area-inset-bottom, 0px)) max(10px, env(safe-area-inset-left, 0px));
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 7px;
 }
 
 .grid-scroll {
@@ -264,6 +264,71 @@ p, li {
   -webkit-overflow-scrolling: touch;
   background: var(--bg-surface);
   border-radius: 6px;
+}
+
+/* Subtle unobtrusive inline + button (expanded touch area via ::after) */
+.inline-add-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  min-block-size: 20px;
+  min-inline-size: 20px;
+  padding: 0;
+  border-radius: 5px;
+  border: 1px solid var(--border-med);
+  background: var(--bg-surface);
+  color: var(--fg-muted);
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  opacity: 0.8;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.inline-add-btn::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+.inline-add-btn:hover,
+.inline-add-btn:focus-visible {
+  opacity: 1;
+  background: #1b4d32;
+  border-color: #1b4d32;
+  color: #ffffff;
+}
+
+.inline-add-btn.in-inn-hdr {
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  min-block-size: 17px;
+  min-inline-size: 17px;
+  font-size: 0.78rem;
+  border-radius: 4px;
+}
+
+.inn-hdr-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding-right: 0;
+}
+
+.inn-hdr-wrap.has-add {
+  padding-right: 14px;
 }
 
 /* ==========================================================================
@@ -278,8 +343,7 @@ p, li {
 
 .linescore-grid {
   display: grid;
-  min-width: 760px;
-  grid-template-columns: minmax(195px, 28%) repeat(13, minmax(28px, 1fr)) repeat(4, minmax(34px, 1.15fr));
+  width: 100%;
   grid-template-rows: auto auto auto;
 }
 
@@ -292,20 +356,20 @@ p, li {
   font-size: 0.78rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  min-height: 32px;
-  padding: 2px;
+  min-height: 26px;
+  padding: 1px 2px;
 }
 
 .ls-cell.ls-date {
   justify-content: flex-start;
   gap: 6px;
-  padding: 2px 8px;
+  padding: 1px 8px;
   border-right: 1.5px solid var(--border-strong);
   background: var(--bg-subtle);
 }
 
 .ls-date-lbl {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--fg-muted);
@@ -314,13 +378,13 @@ p, li {
 .ls-inline-input {
   width: 100%;
   min-width: 0;
-  min-block-size: 28px;
+  min-block-size: 22px;
   border: none;
   background: transparent;
   color: var(--fg-text);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 700;
-  padding: 2px 4px;
+  padding: 1px 4px;
   outline: none;
 }
 
@@ -332,7 +396,7 @@ p, li {
 .ls-cell.ls-team {
   justify-content: flex-start;
   gap: 6px;
-  padding: 2px 8px;
+  padding: 1px 8px;
   border-right: 1.5px solid var(--border-strong);
 }
 
@@ -459,13 +523,13 @@ p, li {
   border-bottom: 1px solid var(--border-light);
   background: var(--bg-subtle);
   color: var(--fg-text);
-  padding: 6px 12px;
-  font-size: 0.8rem;
+  padding: 3px 10px;
+  font-size: 0.73rem;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   cursor: pointer;
-  min-block-size: 36px;
+  min-block-size: 26px;
 }
 
 .collapse-toggle[aria-expanded="false"] {
@@ -517,16 +581,24 @@ p, li {
   background: var(--bg-subtle);
   border-bottom: 1.25px solid var(--border-strong);
   border-right: 1px solid var(--border-light);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-weight: 800;
-  padding: 6px 4px;
+  padding: 3px 4px;
+  height: 26px;
   text-align: center;
 }
 
 .pitchers-table th.p-hdr-name {
   text-align: left;
-  padding-left: 10px;
+  padding: 3px 6px 3px 10px;
   width: 34%;
+}
+
+.p-hdr-name-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
 .pitchers-table th.p-hdr-stat {
@@ -549,7 +621,7 @@ p, li {
   border-bottom: 1px solid var(--border-light);
   border-right: 1px solid var(--border-light);
   padding: 0;
-  height: 36px;
+  height: 28px;
   vertical-align: middle;
 }
 
@@ -564,7 +636,7 @@ p, li {
 .pitcher-row-btn {
   width: 100%;
   height: 100%;
-  min-block-size: 36px;
+  min-block-size: 28px;
   border: none;
   background: transparent;
   color: var(--fg-text);
@@ -572,9 +644,9 @@ p, li {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.84rem;
+  font-size: 0.8rem;
   font-weight: 600;
-  padding: 2px 6px;
+  padding: 1px 5px;
 }
 
 .pitcher-row-btn.is-left {
@@ -615,11 +687,11 @@ p, li {
 
 .dec-group {
   flex: 1;
-  padding: 8px 12px;
+  padding: 4px 10px;
   display: flex;
   flex-direction: column;
   justify-content: space-evenly;
-  gap: 4px;
+  gap: 2px;
 }
 
 .dec-top {
@@ -629,32 +701,32 @@ p, li {
 .dec-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .dec-lbl {
-  font-size: 0.86rem;
+  font-size: 0.8rem;
   font-weight: 900;
   font-style: italic;
   white-space: nowrap;
-  min-width: 30px;
+  min-width: 28px;
 }
 
 .dec-lbl.dec-sm {
-  font-size: 0.74rem;
-  min-width: 96px;
+  font-size: 0.68rem;
+  min-width: 86px;
 }
 
 .dec-input {
   flex: 1;
   min-width: 0;
-  min-block-size: 28px;
+  min-block-size: 18px;
   border: none;
   border-bottom: 1px solid var(--border-light);
   background: transparent;
   color: var(--fg-text);
-  font-size: 0.88rem;
-  padding: 2px 4px;
+  font-size: 0.8rem;
+  padding: 0 3px;
   outline: none;
 }
 
@@ -682,14 +754,14 @@ p, li {
 .notes-area {
   flex: 1;
   width: 100%;
-  min-height: 150px;
+  min-height: 78px;
   border: 1px solid var(--border-light);
   border-radius: 6px;
   background: var(--bg-subtle);
   color: var(--fg-text);
-  padding: 8px 10px;
-  font-size: 0.9rem;
-  line-height: 1.45;
+  padding: 6px 9px;
+  font-size: 0.86rem;
+  line-height: 1.38;
   resize: vertical;
   outline: none;
 }
@@ -711,21 +783,20 @@ p, li {
 
 .batting-table {
   width: 100%;
-  min-width: 936px;
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
 }
 
-.batting-table col.col-slot { width: 34px; }
-.batting-table col.col-name { width: 156px; }
-.batting-table col.col-pos  { width: 44px; }
-.batting-table col.col-inn  { width: 54px; }
+.batting-table col.col-slot { width: 28px; }
+.batting-table col.col-name { width: 142px; }
+.batting-table col.col-pos  { width: 38px; }
+.batting-table col.col-stat { width: 38px; }
 
 /* Sticky left columns — exact locked widths prevent any overlap */
-.sticky-col-1 { position: sticky; left: 0; z-index: 10; width: 34px; min-width: 34px; max-width: 34px; }
-.sticky-col-2 { position: sticky; left: 34px; z-index: 10; width: 156px; min-width: 156px; max-width: 156px; }
-.sticky-col-3 { position: sticky; left: 190px; z-index: 10; width: 44px; min-width: 44px; max-width: 44px; }
+.sticky-col-1 { position: sticky; left: 0; z-index: 10; width: 28px; min-width: 28px; max-width: 28px; }
+.sticky-col-2 { position: sticky; left: 28px; z-index: 10; width: 142px; min-width: 142px; max-width: 142px; }
+.sticky-col-3 { position: sticky; left: 170px; z-index: 10; width: 38px; min-width: 38px; max-width: 38px; }
 .sticky-corner { position: sticky; left: 0; z-index: 10; }
 .batting-table thead th.sticky-col-1,
 .batting-table thead th.sticky-col-2,
@@ -735,9 +806,9 @@ p, li {
   background: var(--bg-surface);
   border-bottom: 1.5px solid var(--border-strong);
   border-right: 1px solid var(--border-med);
-  height: 44px;
+  height: 32px;
   padding: 0;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   font-weight: 800;
   text-align: center;
   vertical-align: middle;
@@ -745,63 +816,34 @@ p, li {
 
 .batting-table thead th.gray-hdr {
   background: var(--bg-header);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
 }
 
 .batting-table thead th.name-hdr {
   text-align: left;
-  padding-left: 8px;
+  padding-left: 7px;
 }
 
 .batting-table thead th.pos-hdr {
   border-right: 1.5px solid var(--border-strong);
 }
 
-.batting-table thead th:last-child {
-  border-right: none;
-}
-
-.dual-hdr-inner {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.dual-hdr-top {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.batting-table thead th.stat-hdr {
   background: var(--bg-header);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   font-style: italic;
   font-weight: 800;
-  border-bottom: 1px solid var(--border-med);
 }
 
-.dual-hdr-bot {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.76rem;
-  font-weight: 600;
-  color: var(--fg-muted);
+.batting-table thead th.first-stat-col,
+.batting-table tbody td.first-stat-col {
+  border-left: 1.5px solid var(--border-strong);
 }
 
-.dual-hdr-inner.is-extras-mode .dual-hdr-top {
-  background: var(--bg-subtle);
-  color: var(--fg-muted);
-  font-size: 0.66rem;
-}
-
-.dual-hdr-inner.is-extras-mode .dual-hdr-bot {
-  background: var(--bg-surface);
-  color: var(--fg-text);
-  font-weight: 800;
-  font-size: 0.85rem;
+.batting-table thead th:last-child {
+  border-right: none;
 }
 
 /* Batter rows */
@@ -809,7 +851,7 @@ p, li {
   border-bottom: 1px solid var(--border-med);
   border-right: 1px solid var(--border-med);
   padding: 0;
-  height: 62px;
+  height: 58px;
   vertical-align: top;
   background: var(--bg-surface);
 }
@@ -822,7 +864,7 @@ p, li {
   background: var(--bg-subtle);
   text-align: center;
   vertical-align: middle !important;
-  font-size: 0.86rem;
+  font-size: 0.82rem;
   font-weight: 800;
   color: var(--fg-muted);
 }
@@ -835,7 +877,7 @@ p, li {
 .batter-trigger {
   width: 100%;
   height: 100%;
-  min-block-size: 62px;
+  min-block-size: 46px;
   border: none;
   background: transparent;
   color: var(--fg-text);
@@ -856,10 +898,10 @@ p, li {
   width: 100%;
   display: flex;
   align-items: center;
-  padding: 0 6px;
-  font-size: 0.78rem;
+  padding: 0 5px;
+  font-size: 0.74rem;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.05;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -878,14 +920,14 @@ p, li {
 .sub-line.is-pos {
   justify-content: center;
   padding: 0 2px;
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
 }
 
 .sub-jersey {
-  font-size: 0.68rem;
+  font-size: 0.64rem;
   color: var(--fg-muted);
-  margin-right: 4px;
+  margin-right: 3px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -894,8 +936,8 @@ p, li {
   position: relative;
   width: 100%;
   height: 100%;
-  min-block-size: 62px;
-  min-inline-size: 50px;
+  min-block-size: 46px;
+  min-inline-size: 44px;
   border: none;
   background: transparent;
   color: var(--fg-text);
@@ -1053,14 +1095,14 @@ p, li {
 
 /* Bottom 4 summary rows */
 .batting-table tbody tr.sum-row td {
-  height: 30px;
+  height: 24px;
   border-bottom: 1px solid var(--border-med);
   border-right: 1px solid var(--border-med);
   padding: 0;
   background: var(--bg-subtle);
   text-align: center;
   vertical-align: middle;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
@@ -1077,26 +1119,53 @@ p, li {
   background: var(--bg-surface);
   border-right: 1px solid var(--border-med);
   border-bottom: none;
+  padding: 6px;
+}
+
+.add-batter-btn {
+  width: 100%;
+  height: 100%;
+  min-block-size: 40px;
+  border: 1px dashed var(--border-light);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.add-batter-btn:hover,
+.add-batter-btn:focus-visible {
+  background: var(--hit-bg);
+  border-color: var(--hit-border);
+  border-style: solid;
+  color: var(--hit-fg);
 }
 
 .batting-table tbody td.sum-lbl {
   background: var(--bg-header);
   border-right: 1.5px solid var(--border-strong);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 800;
   text-align: right;
-  padding-right: 5px;
+  padding-right: 4px;
   white-space: nowrap;
 }
 
 .sum-override-btn {
   width: 100%;
   height: 100%;
-  min-block-size: 30px;
+  min-block-size: 24px;
   border: none;
   background: transparent;
   color: var(--fg-text);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
   padding: 0;
@@ -1112,11 +1181,64 @@ p, li {
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 6px;
-  padding: 6px 10px;
+  padding: 5px 10px;
   background: var(--bg-subtle);
   border-top: 1px solid var(--border-light);
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   color: var(--fg-muted);
+}
+
+/* Compact vertical fit so standard 9×9 game fits on iPad Landscape (1180×820) with zero scroll */
+@media (max-height: 860px) {
+  .scorecard-shell {
+    padding: 5px max(10px, env(safe-area-inset-right, 0px)) 6px max(10px, env(safe-area-inset-left, 0px));
+    gap: 5px;
+  }
+  .ls-cell {
+    min-height: 23px;
+  }
+  .collapse-toggle {
+    min-block-size: 22px;
+    padding: 2px 10px;
+  }
+  .pitchers-table th {
+    height: 22px;
+    padding: 2px 4px;
+  }
+  .pitchers-table td {
+    height: 24px;
+  }
+  .pitcher-row-btn {
+    min-block-size: 24px;
+    font-size: 0.76rem;
+  }
+  .dec-group {
+    padding: 2px 10px;
+    gap: 1px;
+  }
+  .dec-input {
+    min-block-size: 16px;
+    font-size: 0.76rem;
+  }
+  .batting-table thead th {
+    height: 27px;
+  }
+  .batting-table tbody tr.batter-row td {
+    height: 44px;
+  }
+  .ab-cell,
+  .batter-trigger {
+    min-block-size: 44px;
+  }
+  .batting-table tbody tr.sum-row td {
+    height: 20px;
+  }
+  .sum-override-btn {
+    min-block-size: 20px;
+  }
+  .sheet-hint {
+    display: none;
+  }
 }
 
 /* ==========================================================================
@@ -1941,7 +2063,6 @@ dialog::backdrop {
   /* Print Top — Visitor */
   .pr-top-p1 {
     display: grid;
-    grid-template-columns: 29.5% repeat(13, 4.11%) repeat(4, 4.2675%);
     grid-template-rows: 0.20in 0.29in 0.29in;
   }
 
@@ -2136,10 +2257,8 @@ dialog::backdrop {
   .pr-batting thead th.pr-gray { background: #d4d4d4; font-size: 6.8pt; }
   .pr-batting thead th.pr-name-hdr { text-align: left; padding-left: 6px; }
   .pr-batting thead th.pr-pos-hdr { border-right: 1pt solid #000; font-size: 6.2pt; }
-
-  .pr-dual { display: flex; flex-direction: column; height: 100%; }
-  .pr-dual-top { flex: 1; background: #d4d4d4; font-size: 6.8pt; font-style: italic; display: flex; align-items: center; justify-content: center; border-bottom: 0.6pt solid #555; }
-  .pr-dual-bot { flex: 1; font-size: 7.2pt; display: flex; align-items: center; justify-content: center; }
+  .pr-batting thead th.pr-stat-hdr { background: #d4d4d4; font-size: 6.8pt; font-style: italic; }
+  .pr-batting th.pr-fstat, .pr-batting td.pr-fstat { border-left: 1.2pt solid #000; }
 
   .pr-batting tbody tr.pr-brow td { height: 0.625in; vertical-align: top; }
   .pr-slot { vertical-align: middle !important; text-align: center; font-weight: 800; font-size: 7.6pt; background: #f5f5f5; }
