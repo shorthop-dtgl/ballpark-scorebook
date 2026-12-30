@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Scorebook" />
+  <meta name="theme-color" content="#1b4d32" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <title>Ballpark Scorebook</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Sticky Top Toolbar -->
+  <header class="app-bar" id="app-bar">
+    <div class="bar-left">
+      <div class="side-switch" role="group" aria-label="Team scorecard side">
+        <button type="button" class="side-btn is-active" id="btn-side-visitor" data-side="visitor" aria-pressed="true">
+          <span class="side-label" id="lbl-side-visitor">VIS</span>
+          <span class="side-score" id="score-side-visitor">0</span>
+        </button>
+        <button type="button" class="side-btn" id="btn-side-home" data-side="home" aria-pressed="false">
+          <span class="side-label" id="lbl-side-home">HOM</span>
+          <span class="side-score" id="score-side-home">0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="bar-right">
+      <button type="button" class="tool-btn" id="btn-games" aria-label="Saved games">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
+        <span class="btn-text">Games</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btn-undo" disabled aria-label="Undo last play">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11" /></svg>
+        <span class="btn-text">Undo</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btn-extras" aria-pressed="false" aria-label="Toggle extra innings 10 to 13">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16M10 3v18M16 3v18" /></svg>
+        <span class="btn-text" id="lbl-extras">Totals</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btn-theme" aria-pressed="false" aria-label="Toggle night mode">
+        <svg viewBox="0 0 24 24" aria-hidden="true" id="icon-theme"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" /></svg>
+        <span class="btn-text">Night</span>
+      </button>
+
+      <button type="button" class="tool-btn" id="btn-help" aria-label="Scorekeeping guide">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 014.9.8c0 1.7-2.4 2.2-2.4 3.7M12 17h.01" /></svg>
+        <span class="btn-text">Guide</span>
+      </button>
+
+      <button type="button" class="tool-btn btn-accent" id="btn-print" aria-label="Print 2-page scorecard">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v7H6z" /></svg>
+        <span class="btn-text">Print</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Interactive Scorecard -->
+  <main id="scorecard-root" class="scorecard-shell">
+    <!-- Visitor Top: Date / Visitor / Home + Connected 13-Inning Line Score -->
+    <section class="top-section" id="top-visitor" aria-label="Game header and line score">
+      <div class="grid-scroll" role="region" aria-label="Line score" tabindex="0">
+        <div class="linescore-grid" id="linescore-grid"></div>
+      </div>
+    </section>
+
+    <!-- Home Top: Stadium / City + Umpires -->
+    <section class="top-section is-hidden" id="top-home" aria-label="Stadium and umpires">
+      <div class="home-meta-card">
+        <div class="home-meta-row">
+          <label for="inp-stadium" class="meta-italic-lbl">STADIUM / CITY</label>
+          <input id="inp-stadium" type="text" class="line-input" placeholder="Tap to enter ballpark &amp; city" autocomplete="off" />
+        </div>
+        <div class="ump-meta-row">
+          <span class="meta-italic-lbl">UMPIRES</span>
+          <div class="ump-fields">
+            <label class="ump-field"><span>HP</span><input id="inp-ump-hp" type="text" class="line-input" autocomplete="off" /></label>
+            <label class="ump-field"><span>1B</span><input id="inp-ump-1b" type="text" class="line-input" autocomplete="off" /></label>
+            <label class="ump-field"><span>2B</span><input id="inp-ump-2b" type="text" class="line-input" autocomplete="off" /></label>
+            <label class="ump-field"><span>3B</span><input id="inp-ump-3b" type="text" class="line-input" autocomplete="off" /></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Collapsible Pitchers & Game Info Section -->
+    <section class="upper-section" id="upper-section" aria-label="Pitchers and game details">
+      <button type="button" class="collapse-toggle" id="btn-toggle-upper" aria-expanded="true" aria-controls="upper-body">
+        <span id="upper-toggle-title">Pitchers &amp; Game Info</span>
+        <span class="collapse-chevron" aria-hidden="true">▾</span>
+      </button>
+
+      <div class="upper-body" id="upper-body">
+        <div class="pitchers-panel">
+          <table class="pitchers-table" id="pitchers-table">
+            <thead>
+              <tr>
+                <th class="p-hdr-name p-hdr-gray">PITCHERS</th>
+                <th class="p-hdr-stat">IP</th>
+                <th class="p-hdr-stat">H</th>
+                <th class="p-hdr-stat p-hdr-gray">R</th>
+                <th class="p-hdr-stat p-hdr-gray">ER</th>
+                <th class="p-hdr-stat">W</th>
+                <th class="p-hdr-stat">K</th>
+                <th class="p-hdr-notes">NOTES / PITCHES</th>
+              </tr>
+            </thead>
+            <tbody id="pitchers-tbody"></tbody>
+          </table>
+        </div>
+
+        <!-- Visitor right panel: WP/LP/SV + Time/Attendance/Weather -->
+        <div class="decisions-panel" id="panel-decisions">
+          <div class="dec-group dec-top">
+            <label class="dec-row"><span class="dec-lbl">WP</span><input id="inp-wp" type="text" class="dec-input" autocomplete="off" /></label>
+            <label class="dec-row"><span class="dec-lbl">LP</span><input id="inp-lp" type="text" class="dec-input" autocomplete="off" /></label>
+            <label class="dec-row"><span class="dec-lbl">SV</span><input id="inp-sv" type="text" class="dec-input" autocomplete="off" /></label>
+          </div>
+          <div class="dec-group dec-bot">
+            <label class="dec-row"><span class="dec-lbl dec-sm">TIME OF GAME</span><input id="inp-time" type="text" class="dec-input" autocomplete="off" /></label>
+            <label class="dec-row"><span class="dec-lbl dec-sm">ATTENDANCE</span><input id="inp-attendance" type="text" class="dec-input" autocomplete="off" /></label>
+            <label class="dec-row"><span class="dec-lbl dec-sm">WEATHER</span><input id="inp-weather" type="text" class="dec-input" autocomplete="off" /></label>
+          </div>
+        </div>
+
+        <!-- Home right panel: Notes -->
+        <div class="notes-panel is-hidden" id="panel-notes">
+          <label for="inp-notes" class="notes-lbl">GAME NOTES</label>
+          <textarea id="inp-notes" class="notes-area" placeholder="Notable plays, challenges, weather changes, memories..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Batting Scorecard Grid -->
+    <section class="batting-section" aria-label="Batting scorecard">
+      <div class="grid-scroll" id="batting-scroll" role="region" aria-label="Batting scorecard grid" tabindex="0">
+        <table class="batting-table" id="batting-table">
+          <colgroup>
+            <col class="col-slot" />
+            <col class="col-name" />
+            <col class="col-pos" />
+            <col class="col-inn" /><col class="col-inn" /><col class="col-inn" /><col class="col-inn" /><col class="col-inn" />
+            <col class="col-inn" /><col class="col-inn" /><col class="col-inn" /><col class="col-inn" />
+            <col class="col-inn" /><col class="col-inn" /><col class="col-inn" /><col class="col-inn" />
+          </colgroup>
+          <thead id="batting-thead"></thead>
+          <tbody id="batting-tbody"></tbody>
+        </table>
+      </div>
+      <div class="sheet-hint">
+        <span>Tap any batter to edit lineup/subs · Tap any play box to score · Tap <strong>R/ER</strong>, <strong>E</strong>, or <strong>LOB</strong> to adjust.</span>
+        <span id="hint-mode">Columns 10–13 show live AB / R / H / RBI totals.</span>
+      </div>
+    </section>
+  </main>
+
+  <!-- Toast Status Indicator -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Print-Only 2-Page Container (8.5x11 Front = Visitor, Back = Home) -->
+  <div id="print-view" aria-hidden="true"></div>
+
+  <!-- ==================== MODAL 1: PLAY COMPOSER ==================== -->
+  <dialog id="play-dialog" class="modal modal-play" closedby="any" aria-labelledby="play-dialog-title">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <h1 id="play-dialog-title">Score At-Bat</h1>
+        <p class="modal-subtitle" id="play-dialog-subtitle">Batter · Inning 1</p>
+      </div>
+      <div class="modal-nav">
+        <button type="button" class="nav-chip" id="btn-play-prev" aria-label="Previous batter">◀ Prev</button>
+        <button type="button" class="nav-chip" id="btn-play-next" aria-label="Next batter">Next ▶</button>
+        <button type="button" class="icon-close" data-close-dialog="play-dialog" aria-label="Close">✕</button>
+      </div>
+    </div>
+
+    <div class="modal-body play-body">
+      <div class="play-top-strip">
+        <!-- Live Box Preview + Interactive Diamond -->
+        <div class="diamond-card">
+          <div class="diamond-label">Tap bases reached (tap Home for Run)</div>
+          <svg id="play-diamond-svg" class="play-diamond" viewBox="0 0 180 165" role="group" aria-label="Interactive basepath diamond">
+            <!-- Outfield backdrop -->
+            <path class="pd-basepath-bg" d="M90 25 L150 85 L90 145 L30 85 Z" />
+            <!-- Active path segments -->
+            <line id="pd-path-1" class="pd-path" x1="90" y1="145" x2="150" y2="85" />
+            <line id="pd-path-2" class="pd-path" x1="150" y1="85" x2="90" y2="25" />
+            <line id="pd-path-3" class="pd-path" x1="90" y1="25" x2="30" y2="85" />
+            <line id="pd-path-4" class="pd-path" x1="30" y1="85" x2="90" y2="145" />
+            <!-- Center filled polygon when scored -->
+            <polygon id="pd-scored-fill" class="pd-scored-fill" points="90,25 150,85 90,145 30,85" />
+            <!-- Live center notation -->
+            <text id="pd-code-text" class="pd-code-text" x="90" y="92" text-anchor="middle"></text>
+            <!-- Interactive Base Buttons (rendered as accessible SVG groups) -->
+            <g class="pd-base-btn" data-base="2" tabindex="0" role="button" aria-label="Reached second base">
+              <rect x="74" y="9" width="32" height="32" rx="6" class="pd-hit-area" />
+              <polygon points="90,13 102,25 90,37 78,25" class="pd-base-shape" id="pd-base-2" />
+              <text x="90" y="29" text-anchor="middle" class="pd-base-lbl">2B</text>
+            </g>
+            <g class="pd-base-btn" data-base="1" tabindex="0" role="button" aria-label="Reached first base">
+              <rect x="134" y="69" width="32" height="32" rx="6" class="pd-hit-area" />
+              <polygon points="150,73 162,85 150,97 138,85" class="pd-base-shape" id="pd-base-1" />
+              <text x="150" y="89" text-anchor="middle" class="pd-base-lbl">1B</text>
+            </g>
+            <g class="pd-base-btn" data-base="3" tabindex="0" role="button" aria-label="Reached third base">
+              <rect x="14" y="69" width="32" height="32" rx="6" class="pd-hit-area" />
+              <polygon points="30,73 42,85 30,97 18,85" class="pd-base-shape" id="pd-base-3" />
+              <text x="30" y="89" text-anchor="middle" class="pd-base-lbl">3B</text>
+            </g>
+            <g class="pd-base-btn" data-base="4" tabindex="0" role="button" aria-label="Scored a run">
+              <rect x="70" y="129" width="40" height="32" rx="6" class="pd-hit-area" />
+              <polygon points="79,136 101,136 101,148 90,158 79,148" class="pd-base-shape" id="pd-base-4" />
+              <text x="90" y="149" text-anchor="middle" class="pd-base-lbl">H</text>
+            </g>
+          </svg>
+
+          <div class="earned-toggle is-hidden" id="earned-toggle">
+            <button type="button" class="pill-sm is-selected" data-earned="true" id="btn-run-earned">Earned</button>
+            <button type="button" class="pill-sm" data-earned="false" id="btn-run-unearned">Unearned</button>
+          </div>
+        </div>
+
+        <!-- Spatial Baseball Field Position Pad (1-9) -->
+        <div class="field-pad-card">
+          <div class="diamond-label">Tap fielder positions (1–9)</div>
+          <div class="field-pad" role="group" aria-label="Field position keypad">
+            <button type="button" class="fp-btn fp-7" data-pos="7"><strong>7</strong><span>LF</span></button>
+            <button type="button" class="fp-btn fp-8" data-pos="8"><strong>8</strong><span>CF</span></button>
+            <button type="button" class="fp-btn fp-9" data-pos="9"><strong>9</strong><span>RF</span></button>
+            <button type="button" class="fp-btn fp-6" data-pos="6"><strong>6</strong><span>SS</span></button>
+            <button type="button" class="fp-btn fp-4" data-pos="4"><strong>4</strong><span>2B</span></button>
+            <button type="button" class="fp-btn fp-5" data-pos="5"><strong>5</strong><span>3B</span></button>
+            <button type="button" class="fp-btn fp-1" data-pos="1"><strong>1</strong><span>P</span></button>
+            <button type="button" class="fp-btn fp-3" data-pos="3"><strong>3</strong><span>1B</span></button>
+            <button type="button" class="fp-btn fp-2" data-pos="2"><strong>2</strong><span>C</span></button>
+            <button type="button" class="fp-btn fp-back" id="btn-pos-back" aria-label="Backspace last position">⌫</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- One-Tap Outcomes -->
+      <div class="composer-group">
+        <div class="group-label">Hits</div>
+        <div class="pill-row">
+          <button type="button" class="outcome-pill pill-hit" data-outcome="1B">1B</button>
+          <button type="button" class="outcome-pill pill-hit" data-outcome="2B">2B</button>
+          <button type="button" class="outcome-pill pill-hit" data-outcome="3B">3B</button>
+          <button type="button" class="outcome-pill pill-hr" data-outcome="HR">HR</button>
+        </div>
+      </div>
+
+      <div class="composer-group">
+        <div class="group-label">Reach Base</div>
+        <div class="pill-row">
+          <button type="button" class="outcome-pill" data-outcome="BB">BB</button>
+          <button type="button" class="outcome-pill" data-outcome="IBB">IBB</button>
+          <button type="button" class="outcome-pill" data-outcome="HBP">HBP</button>
+          <button type="button" class="outcome-pill" data-outcome="FC">FC</button>
+          <button type="button" class="outcome-pill" data-outcome="E">E</button>
+          <button type="button" class="outcome-pill" data-outcome="D3K">D3K</button>
+        </div>
+      </div>
+
+      <div class="composer-group">
+        <div class="group-label">Outs</div>
+        <div class="pill-row">
+          <button type="button" class="outcome-pill pill-out" data-outcome="K">K</button>
+          <button type="button" class="outcome-pill pill-out" data-outcome="ꓘ">ꓘ</button>
+          <button type="button" class="outcome-pill pill-out" data-outcome="F">F</button>
+          <button type="button" class="outcome-pill pill-out" data-outcome="L">L</button>
+          <button type="button" class="outcome-pill pill-out" data-outcome="P">P</button>
+          <button type="button" class="outcome-pill pill-out" data-outcome="G">G</button>
+          <button type="button" class="outcome-pill pill-out" data-outcome="DP">DP</button>
+          <button type="button" class="outcome-pill pill-out" data-outcome="SF">SF</button>
+          <button type="button" class="outcome-pill pill-out" data-outcome="SH">SH</button>
+        </div>
+      </div>
+
+      <!-- Out #, RBI, Baserunning, Pitch Count -->
+      <div class="composer-grid-2">
+        <div class="composer-group">
+          <div class="group-label">Out #</div>
+          <div class="pill-row" id="out-num-row">
+            <button type="button" class="choice-pill" data-out="0">None</button>
+            <button type="button" class="choice-pill" data-out="1">①</button>
+            <button type="button" class="choice-pill" data-out="2">②</button>
+            <button type="button" class="choice-pill" data-out="3">③</button>
+          </div>
+        </div>
+
+        <div class="composer-group">
+          <div class="group-label">RBI</div>
+          <div class="pill-row" id="rbi-row">
+            <button type="button" class="choice-pill" data-rbi="0">0</button>
+            <button type="button" class="choice-pill" data-rbi="1">1</button>
+            <button type="button" class="choice-pill" data-rbi="2">2</button>
+            <button type="button" class="choice-pill" data-rbi="3">3</button>
+            <button type="button" class="choice-pill" data-rbi="4">4</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-group">
+        <div class="group-label">Baserunning Tags</div>
+        <div class="pill-row" id="tags-row">
+          <button type="button" class="tag-pill" data-tag="SB">SB</button>
+          <button type="button" class="tag-pill" data-tag="CS">CS</button>
+          <button type="button" class="tag-pill" data-tag="WP">WP</button>
+          <button type="button" class="tag-pill" data-tag="PB">PB</button>
+          <button type="button" class="tag-pill" data-tag="BK">BK</button>
+          <button type="button" class="tag-pill" data-tag="PO">PO</button>
+        </div>
+      </div>
+
+      <div class="composer-grid-2">
+        <div class="composer-group">
+          <div class="group-label">Balls</div>
+          <div class="pill-row" id="balls-row">
+            <button type="button" class="count-pill" data-balls="0">0</button>
+            <button type="button" class="count-pill" data-balls="1">1</button>
+            <button type="button" class="count-pill" data-balls="2">2</button>
+            <button type="button" class="count-pill" data-balls="3">3</button>
+            <button type="button" class="count-pill" data-balls="4">4</button>
+          </div>
+        </div>
+
+        <div class="composer-group">
+          <div class="group-label">Strikes</div>
+          <div class="pill-row" id="strikes-row">
+            <button type="button" class="count-pill" data-strikes="0">0</button>
+            <button type="button" class="count-pill" data-strikes="1">1</button>
+            <button type="button" class="count-pill" data-strikes="2">2</button>
+            <button type="button" class="count-pill" data-strikes="3">3</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="composer-group">
+        <label class="group-label" for="inp-play-custom">Custom Code / Note (optional)</label>
+        <input id="inp-play-custom" type="text" class="text-field" placeholder="e.g., CS 2-6, CI, rundown, double to LF gap" autocomplete="off" />
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="action-btn btn-danger-ghost" id="btn-play-clear">Clear Box</button>
+      <button type="button" class="action-btn btn-primary" id="btn-play-done" autofocus>Done</button>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL 2: BATTER / SUBSTITUTIONS ==================== -->
+  <dialog id="batter-dialog" class="modal" closedby="any" aria-labelledby="batter-dialog-title">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <h1 id="batter-dialog-title">Lineup Slot</h1>
+        <p class="modal-subtitle">Starter + up to 2 substitutions</p>
+      </div>
+      <button type="button" class="icon-close" data-close-dialog="batter-dialog" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-body" id="batter-editor-body"></div>
+
+    <div class="modal-footer">
+      <button type="button" class="action-btn btn-danger-ghost" id="btn-batter-clear">Clear Slot</button>
+      <button type="button" class="action-btn btn-primary" id="btn-batter-save" autofocus>Save</button>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL 3: PITCHER STATS & PITCH COUNTER ==================== -->
+  <dialog id="pitcher-dialog" class="modal" closedby="any" aria-labelledby="pitcher-dialog-title">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <h1 id="pitcher-dialog-title">Pitcher Line</h1>
+        <p class="modal-subtitle" id="pitcher-dialog-subtitle">Pitcher 1</p>
+      </div>
+      <button type="button" class="icon-close" data-close-dialog="pitcher-dialog" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="pitcher-name-row">
+        <label class="field-wrap" style="flex:1;">
+          <span class="group-label">Pitcher Name</span>
+          <input id="inp-pitcher-name" type="text" class="text-field" placeholder="e.g., Ryan" autocomplete="off" />
+        </label>
+        <div class="field-wrap">
+          <span class="group-label">Hand</span>
+          <div class="hand-toggle">
+            <button type="button" class="pill-sm" data-hand="R" id="btn-hand-r">R</button>
+            <button type="button" class="pill-sm" data-hand="L" id="btn-hand-l">L</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Pitch Counter -->
+      <div class="live-counter-card">
+        <div class="counter-readout">
+          <span class="counter-label">Pitch Count (Strikes / Total)</span>
+          <span class="counter-value" id="pitcher-count-display">0 / 0</span>
+        </div>
+        <div class="counter-actions">
+          <button type="button" class="pitch-btn pitch-ball" id="btn-add-ball">+ Ball (<span id="cnt-balls">0</span>)</button>
+          <button type="button" class="pitch-btn pitch-strike" id="btn-add-strike">+ Strike (<span id="cnt-strikes">0</span>)</button>
+          <button type="button" class="pitch-btn pitch-reset" id="btn-reset-pitches" aria-label="Reset pitch count">Reset</button>
+        </div>
+      </div>
+
+      <!-- Stat Steppers -->
+      <div class="steppers-grid" id="pitcher-steppers"></div>
+
+      <label class="field-wrap" style="margin-top: 10px;">
+        <span class="group-label">Notes / Inning Entered</span>
+        <input id="inp-pitcher-note" type="text" class="text-field" placeholder="e.g., Entered 6th, 1 out" autocomplete="off" />
+      </label>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="action-btn btn-danger-ghost" id="btn-pitcher-clear">Clear Row</button>
+      <button type="button" class="action-btn btn-primary" id="btn-pitcher-save" autofocus>Save</button>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL 4: GAMES MANAGER ==================== -->
+  <dialog id="games-dialog" class="modal" closedby="any" aria-labelledby="games-dialog-title">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <h1 id="games-dialog-title">Saved Games</h1>
+        <p class="modal-subtitle">Stored offline on this device</p>
+      </div>
+      <button type="button" class="icon-close" data-close-dialog="games-dialog" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="games-actions-top">
+        <button type="button" class="action-btn btn-primary" id="btn-new-game">+ New Blank Game</button>
+        <button type="button" class="action-btn btn-secondary" id="btn-load-demo">Try Practice Game</button>
+      </div>
+
+      <div class="games-list" id="games-list"></div>
+
+      <div class="backup-row">
+        <button type="button" class="action-btn btn-secondary" id="btn-export-json">Export Backup (JSON)</button>
+        <label class="action-btn btn-secondary file-btn">
+          Import Backup
+          <input type="file" id="inp-import-json" accept="application/json,.json" hidden />
+        </label>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="action-btn btn-primary" data-close-dialog="games-dialog" autofocus>Close</button>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL 5: BEGINNER CHEAT SHEET ==================== -->
+  <dialog id="help-dialog" class="modal" closedby="any" aria-labelledby="help-dialog-title">
+    <div class="modal-header">
+      <div class="modal-title-group">
+        <h1 id="help-dialog-title">Scorekeeping Guide</h1>
+        <p class="modal-subtitle">Quick reference for keeping score together</p>
+      </div>
+      <button type="button" class="icon-close" data-close-dialog="help-dialog" aria-label="Close">✕</button>
+    </div>
+
+    <div class="modal-body help-body">
+      <div class="help-section">
+        <h2>1. Field Positions (1–9)</h2>
+        <div class="help-field-grid">
+          <div class="help-pos hf-7"><strong>7</strong> LF</div>
+          <div class="help-pos hf-8"><strong>8</strong> CF</div>
+          <div class="help-pos hf-9"><strong>9</strong> RF</div>
+          <div class="help-pos hf-6"><strong>6</strong> SS</div>
+          <div class="help-pos hf-4"><strong>4</strong> 2B</div>
+          <div class="help-pos hf-5"><strong>5</strong> 3B</div>
+          <div class="help-pos hf-1"><strong>1</strong> P</div>
+          <div class="help-pos hf-3"><strong>3</strong> 1B</div>
+          <div class="help-pos hf-2"><strong>2</strong> C</div>
+        </div>
+      </div>
+
+      <div class="help-section">
+        <h2>2. Common Shorthand</h2>
+        <table class="help-table">
+          <tbody>
+            <tr><td><code>1B</code> <code>2B</code> <code>3B</code> <code>HR</code></td><td>Single, double, triple, home run</td></tr>
+            <tr><td><code>BB</code> / <code>IBB</code> / <code>HBP</code></td><td>Walk, intentional walk, hit by pitch</td></tr>
+            <tr><td><code>K</code> / <code>ꓘ</code></td><td>Strikeout swinging / looking</td></tr>
+            <tr><td><code>6-3</code> / <code>4-3</code></td><td>Groundout (shortstop to 1st, 2nd to 1st)</td></tr>
+            <tr><td><code>F8</code> / <code>L5</code> / <code>P4</code></td><td>Flyout to CF, lineout to 3B, popout to 2B</td></tr>
+            <tr><td><code>6-4-3 DP</code></td><td>Double play (SS → 2B → 1B)</td></tr>
+            <tr><td><code>E6</code> / <code>FC</code></td><td>Error on shortstop / Fielder's choice</td></tr>
+            <tr><td><code>SF</code> / <code>SH</code></td><td>Sacrifice fly / Sacrifice bunt</td></tr>
+            <tr><td><code>SB</code> / <code>CS</code></td><td>Stolen base / Caught stealing</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="help-section">
+        <h2>3. How This Sheet Works</h2>
+        <ul class="help-list">
+          <li><strong>Columns 10–13:</strong> Show live <strong>AB / R / H / RBI</strong> totals in a normal 9-inning game. Tap <strong>Totals / Extras</strong> in the top bar if the game goes past 9 innings.</li>
+          <li><strong>Substitutions:</strong> Each batting slot has 3 rows — Starter, Sub 1, and Sub 2.</li>
+          <li><strong>Save Offline on iPad:</strong> In Safari, tap <strong>Share → Add to Home Screen</strong>. Games save automatically on your device and work with no signal.</li>
+          <li><strong>Print:</strong> Tap <strong>Print</strong> for a clean 2-page 8.5×11 black-and-white scorecard (Visitor + Home).</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="action-btn btn-primary" data-close-dialog="help-dialog" autofocus>Got It</button>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL 6: CONFIRMATION ==================== -->
+  <dialog id="confirm-dialog" class="modal modal-sm" aria-labelledby="confirm-dialog-title">
+    <div class="modal-header">
+      <h1 id="confirm-dialog-title">Confirm Action</h1>
+    </div>
+    <div class="modal-body">
+      <p id="confirm-dialog-message" class="confirm-msg">Are you sure?</p>
+    </div>
+    <form method="dialog" class="modal-footer">
+      <button type="submit" value="cancel" class="action-btn btn-secondary" autofocus>Cancel</button>
+      <button type="submit" value="confirm" class="action-btn btn-danger" id="btn-confirm-ok">Delete</button>
+    </form>
+  </dialog>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
