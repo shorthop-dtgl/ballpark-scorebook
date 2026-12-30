@@ -44,6 +44,7 @@ function makeEmptyGame(id = 'g_' + Date.now()) {
   const dateStr = `${today.getMonth() + 1}/${today.getDate()}/${today.getFullYear()}`;
   return {
     id,
+    schemaVersion: 2,
     createdAt: Date.now(),
     updatedAt: Date.now(),
     innings: DEFAULT_INNINGS,
@@ -170,7 +171,20 @@ let confirmResolver = null;
 let toastTimer = null;
 
 /* ---- Migration / Normalization ---- */
+function isBatterSlotEmpty(subs, cells, slotIdx) {
+  const hasBatter = subs.some((b) => (b.name && b.name.trim()) || (b.num && b.num.trim()) || (b.pos && b.pos.trim()));
+  if (hasBatter) return false;
+  const prefix = `${slotIdx}-`;
+  return !Object.keys(cells).some((k) => k.startsWith(prefix) && !isEmptyCell(cells[k]));
+}
+
+function isPitcherEmpty(p) {
+  if (!p) return true;
+  return !(p.name && p.name.trim()) && !p.outs && !p.h && !p.r && !p.er && !p.w && !p.k && !p.balls && !p.strikes && !(p.note && p.note.trim());
+}
+
 function normalizeGame(g) {
+  const needsV2Trim = (g.schemaVersion || 1) < 2;
   let maxInn = DEFAULT_INNINGS;
   ['visitor', 'home'].forEach((side) => {
     const t = g[side];
@@ -182,6 +196,14 @@ function normalizeGame(g) {
     }
     if (!t.cells) t.cells = {};
     if (!t.overrides) t.overrides = {};
+    if (needsV2Trim) {
+      while (t.batters.length > DEFAULT_BATTERS && isBatterSlotEmpty(t.batters[t.batters.length - 1], t.cells, t.batters.length - 1)) {
+        t.batters.pop();
+      }
+      while (t.pitchers.length > DEFAULT_PITCHERS && isPitcherEmpty(t.pitchers[t.pitchers.length - 1])) {
+        t.pitchers.pop();
+      }
+    }
     Object.keys(t.cells).forEach((k) => {
       const inn = parseInt(k.split('-')[1], 10);
       if (inn > maxInn && !isEmptyCell(t.cells[k])) maxInn = inn;
@@ -192,16 +214,19 @@ function normalizeGame(g) {
   } else if (maxInn > g.innings) {
     g.innings = maxInn;
   }
+  g.schemaVersion = 2;
   return g;
 }
 
 /* ---- Persistence ---- */
 function loadState() {
+  let migrated = false;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.games) && parsed.games.length) {
+        migrated = parsed.games.some((g) => (g.schemaVersion || 1) < 2);
         state = {
           games: parsed.games.map(normalizeGame),
           activeGameId: parsed.activeGameId,
@@ -214,6 +239,7 @@ function loadState() {
   } catch (err) {
     console.warn('Could not read saved games:', err);
   }
+  if (migrated) saveState();
 
   const params = new URLSearchParams(location.search);
   if (params.get('demo') === '1') {
@@ -1583,7 +1609,7 @@ function autoNextOutNum(side, inn) {
 /* ---- Register Service Worker for Offline Use ---- */
 function registerSW() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-    navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('SW registration skipped:', err));
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch((err) => console.warn('SW registration skipped:', err));
   }
 }
 
